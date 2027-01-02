@@ -1,3 +1,4 @@
+import { apiBase } from "@/lib/public-config"
 import type {
   WaivableCheck,
   GithubAppManifest,
@@ -109,7 +110,7 @@ import type {
 import { describeJob, forgetJob, jobGeneration, markLive, trackJob, unmarkLive } from "@/lib/running-jobs"
 import { safeStorage } from "@/lib/safe-storage"
 
-const BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8080"
+const BASE = apiBase()
 
 // The auth context writes the JWT here; read per request so it's fresh after login.
 const _TOKEN_KEY = "clevis:token"

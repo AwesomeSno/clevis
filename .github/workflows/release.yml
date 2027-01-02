@@ -104,11 +104,6 @@ jobs:
           context: apps/ui
           file: apps/ui/Dockerfile
           push: true
-          # NEXT_PUBLIC_API_BASE is baked at build time — set via repo secret
-          build-args: |
-            NEXT_PUBLIC_API_BASE=${{ secrets.NEXT_PUBLIC_API_BASE }}
-            NEXT_PUBLIC_GITHUB_APP_SLUG=${{ secrets.NEXT_PUBLIC_GITHUB_APP_SLUG }}
-            NEXT_PUBLIC_GITHUB_WEB_BASE=${{ vars.NEXT_PUBLIC_GITHUB_WEB_BASE || 'https://github.com' }}
           tags: |
             ghcr.io/${{ github.repository }}-ui:${{ github.ref_name }}
             ${{ steps.gate.outputs.latest == 'true' && format('ghcr.io/{0}-ui:latest', github.repository) || '' }}

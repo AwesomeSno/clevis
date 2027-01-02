@@ -1,5 +1,6 @@
 "use client"
 
+import { apiBase } from "@/lib/public-config"
 import Link from "next/link"
 import { useEffect, useState } from "react"
 import { Time } from "@/components/time"
@@ -170,7 +171,7 @@ function TokenRow({
   )
 }
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8080"
+const API_BASE = apiBase()
 
 // The Action rejects a non-local http:// api-url (actions/clevis-score/check.py), so a copied snippet would fail.
 const API_BASE_FAILS_ACTION = !/^https:\/\//i.test(API_BASE) && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i.test(API_BASE)

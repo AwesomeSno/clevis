@@ -1,8 +1,9 @@
+import { apiBase, githubWebBase } from "@/lib/public-config"
 import { NextResponse, type NextRequest } from "next/server"
 
 // Where a page may load from and talk to. Only scripts carrying this request's nonce run (and what they load), so
 // markup injected into a page cannot execute or pull in a script. Next puts the nonce on its own scripts, which it
-// can only do for pages rendered per request (the root layout reads the nonce). NEXT_PUBLIC_* are build-time values.
+// can only do for pages rendered per request (the root layout reads the nonce).
 
 // A relative API base (a same-origin proxy) is already covered by 'self'.
 const origin = (url: string) => (/^https?:\/\//i.test(url) ? new URL(url).origin : "")
@@ -10,8 +11,8 @@ const origin = (url: string) => (/^https?:\/\//i.test(url) ? new URL(url).origin
 export function proxy(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID())
   const dev = process.env.NODE_ENV === "development"
-  const api = origin(process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8080")
-  const githubWeb = origin(process.env.NEXT_PUBLIC_GITHUB_WEB_BASE || "https://github.com")
+  const api = origin(apiBase())
+  const githubWeb = origin(githubWebBase())
   // GitHub Enterprise with subdomain isolation serves avatars from avatars.<host>.
   const avatars = githubWeb === "https://github.com" ? "" : githubWeb.replace("://", "://avatars.")
   const csp = [

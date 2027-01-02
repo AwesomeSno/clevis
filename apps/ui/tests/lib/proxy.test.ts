@@ -25,6 +25,17 @@ describe("content security policy", () => {
     expect(directive(policy(), "connect-src").trim()).toBe("connect-src 'self'")
   })
 
+  it("uses only the current API origin, even for an API behind a path prefix", () => {
+    vi.stubEnv("NODE_ENV", "test")
+    vi.stubEnv("NEXT_PUBLIC_API_BASE", "https://one.example.test")
+    expect(directive(policy(), "connect-src")).toBe("connect-src 'self' https://one.example.test")
+    vi.stubEnv("NEXT_PUBLIC_API_BASE", "https://two.example.test/prefix/")
+    const csp = policy()
+    expect(directive(csp, "connect-src")).toBe("connect-src 'self' https://two.example.test")
+    expect(directive(csp, "img-src")).toContain("https://two.example.test ")
+    expect(csp).not.toContain("one.example.test")
+  })
+
   it("allows a GitHub Enterprise avatar host", () => {
     vi.stubEnv("NEXT_PUBLIC_GITHUB_WEB_BASE", "https://github.acme.test")
     expect(directive(policy(), "img-src")).toContain("https://avatars.github.acme.test")

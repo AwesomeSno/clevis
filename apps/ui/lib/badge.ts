@@ -1,8 +1,8 @@
-const API_BASE = (process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8080").replace(/\/+$/, "")
+import { apiBase } from "@/lib/public-config"
 
 /** Public, unauthenticated URL of an org's score badge. */
 export function badgeUrl(orgLogin: string): string {
-  return `${API_BASE}/badges/${encodeURIComponent(orgLogin)}/score.svg`
+  return `${apiBase()}/badges/${encodeURIComponent(orgLogin)}/score.svg`
 }
 
 export function badgeMarkdown(orgLogin: string): string {

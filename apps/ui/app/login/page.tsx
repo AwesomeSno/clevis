@@ -1,5 +1,6 @@
 "use client"
 
+import { apiBase } from "@/lib/public-config"
 import { useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
@@ -9,8 +10,6 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { CircleNotch, Warning } from "@phosphor-icons/react"
-
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8080"
 
 // Inline GitHub logo — keeps the mark on-brand and avoids depending on an icon set's brand glyphs.
 function GithubMark() {
@@ -197,7 +196,9 @@ export default function LoginPage() {
               variant="outline"
               className="w-full"
               onClick={() => {
-                window.location.href = `${API_BASE}${withNext("/auth/github/login", next)}`
+                // OAuth goes to the API, including when it is proxied under this origin.
+                const loginUrl = `${apiBase()}${withNext("/auth/github/login", next)}`
+                window.location.href = new URL(loginUrl, window.location.origin).href
               }}
             >
               <GithubMark />

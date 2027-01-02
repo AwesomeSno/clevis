@@ -16,7 +16,7 @@ This is the infrastructure/ops guide — getting the Clevis stack itself running
    cp .env.example .env
    ```
 
-2. Fill in `.env`. Four vars are hard-required (the API fails to start without them) — `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `REDIS_PASSWORD` (`openssl rand -hex 32` — auths the `redis` service used for webhook ingestion, issue #191). Everything else in `.env.example` has a default and only needs overriding per environment (e.g. `CORS_ORIGINS` for your real UI domain, `GITHUB_API_BASE` plus `NEXT_PUBLIC_GITHUB_WEB_BASE` for GitHub Enterprise). For any real deployment, treat **`NEXT_PUBLIC_API_BASE`** as effectively required: it is your API's public URL (e.g. `https://api.yourdomain.com`), it is not checked at startup and falls back to `http://localhost:8080`, so if you skip it everything starts normally but the deployed UI cannot reach the API. It is baked into the UI at build time, so set it before building the UI image and rebuild after changing it.
+2. Fill in `.env`. Four vars are hard-required (the API fails to start without them) — `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `REDIS_PASSWORD` (`openssl rand -hex 32` — auths the `redis` service used for webhook ingestion, issue #191). Everything else in `.env.example` has a default and only needs overriding per environment (e.g. `CORS_ORIGINS` for your real UI domain, `GITHUB_API_BASE` plus `NEXT_PUBLIC_GITHUB_WEB_BASE` for GitHub Enterprise). For any real deployment, treat **`NEXT_PUBLIC_API_BASE`** as effectively required: it is your API's public URL (e.g. `https://api.yourdomain.com`), it is not checked at startup and falls back to `http://localhost:8080`, so if you skip it everything starts normally but the deployed UI cannot reach the API. Compose passes it to the UI server at startup. After a change, run the same Compose up command to recreate the UI container, then reload open browser tabs.
 
 3. **Easiest: create the GitHub App from Clevis, after steps 7 and 8.** It needs the running stack and a signed-in workspace admin, so come back to this step once you have started the stack and created the first admin (the first-run flow in the README's [Get started](../README.md#get-started)). Then open **Settings → GitHub App** and click **Create GitHub App** (optionally under an organization; a read-only choice drops the write permissions for the optional automations). Clevis sends GitHub a manifest that already has every permission, event, callback, setup (with "Redirect on update") and webhook URL, derived from your instance's own addresses, so you only click Create on github.com. Clevis then stores the App's credentials encrypted in its database and uses them immediately, with no restart. Your UI address must be listed in `CORS_ORIGINS`. If `GITHUB_APP_ID` / `GITHUB_APP_PRIVATE_KEY` are set in the environment they take precedence and creation is refused until you remove them. Skip the manual registration below if you do this; to register by hand, which works before the stack is up, use the steps below. The manifest creates a **private** App (`public: false`), which GitHub only lets you install on the account that owns it: an App created under a personal account cannot be installed on organizations. If you need to connect more than one account or organization, open the App's settings on github.com and change its visibility to public (**Advanced → Danger zone → Make public**); a single-account deployment needs no change.
 
@@ -66,13 +66,13 @@ This is the infrastructure/ops guide — getting the Clevis stack itself running
 
    This starts the stack but publishes no host ports; see [Reaching the stack](#reaching-the-stack) for how to open it (for a quick local try: add `-f docker-compose.yml -f docker-compose.local.yml`).
 
-   To use the published API and worker images, choose a release that includes `docker-compose.images.yml` and check out its tag. Set `CLEVIS_VERSION` in `.env` to the same tag, including the leading `v`. An empty or unset value selects `latest`. This override requires Compose support for `!reset`.
+   To use published images for the API, worker and UI, check out a release tag that includes runtime UI configuration. Set `CLEVIS_VERSION` in `.env` to the same tag, including the leading `v`. An empty or unset value selects `latest`. This override requires Compose support for `!reset`.
 
    ```bash
-   docker compose -f docker-compose.yml -f docker-compose.images.yml up -d --build
+   docker compose -f docker-compose.yml -f docker-compose.images.yml up -d --no-build
    ```
 
-   The override removes the API and worker builds, so `--build` builds only the UI. The UI needs your own `NEXT_PUBLIC_API_BASE` and `NEXT_PUBLIC_GITHUB_APP_SLUG` because those values are baked into the browser bundle. Keep both `-f` flags on subsequent Compose commands and append any local or hardening overrides after them.
+   The UI server reads `NEXT_PUBLIC_API_BASE`, `NEXT_PUBLIC_GITHUB_WEB_BASE` and the legacy `NEXT_PUBLIC_GITHUB_APP_SLUG` fallback from its container environment. These values are public and appear in the page. Use the browser-facing API URL, including any path prefix, or a same-origin path such as `/api`. Keep credentials out of these settings. Keep both `-f` flags on subsequent Compose commands and append any local or hardening overrides after them.
 
 8. Verify it's up. The API image has no `curl` and the base compose file publishes no ports, so check from inside the container:
 
@@ -92,16 +92,16 @@ The committed `docker-compose.yml` publishes **no host ports**: it is written fo
 docker compose -f docker-compose.yml -f docker-compose.local.yml up --build -d
 ```
 
-`docker-compose.local.yml` publishes the UI on `http://localhost:3000` and the API on `http://localhost:8080` (bound to `127.0.0.1` only), builds the UI with `NEXT_PUBLIC_API_BASE=http://localhost:8080`, and sets `SESSION_COOKIE_SECURE=false` on the API so "Sign in with GitHub" works over plain HTTP. `CORS_ORIGINS` already defaults to `["http://localhost:3000"]`. Do not use it for anything exposed beyond your machine. (A `docker-compose.override.yml` of your own is only picked up when you do **not** pass `-f` flags; list it explicitly if you use both.)
+`docker-compose.local.yml` publishes the UI on `http://localhost:3000` and the API on `http://localhost:8080` (bound to `127.0.0.1` only), sets `NEXT_PUBLIC_API_BASE=http://localhost:8080` on the UI container, and sets `SESSION_COOKIE_SECURE=false` on the API so "Sign in with GitHub" works over plain HTTP. `CORS_ORIGINS` already defaults to `["http://localhost:3000"]`. Do not use it for anything exposed beyond your machine. (A `docker-compose.override.yml` of your own is only picked up when you do **not** pass `-f` flags; list it explicitly if you use both.)
 
 GitHub cannot deliver webhooks to `http://localhost:8080`, so webhook-driven updates (uninstall cleanup, security alerts) do not run in this setup. To test webhooks locally, use a forwarding service such as Smee and set the GitHub App webhook URL to its proxy URL. Smee is not secure and is for development only.
 
 ### Real deployment behind a reverse proxy
 
-Give the UI and the API each a hostname, terminate TLS in the proxy, and set, in `.env` **before building the UI image**:
+Give the UI and the API each a hostname, terminate TLS in the proxy, and set, in `.env` before starting the stack:
 
 ```bash
-NEXT_PUBLIC_API_BASE=https://api.example.com     # baked into the UI bundle at build time; rebuild after changing it
+NEXT_PUBLIC_API_BASE=https://api.example.com     # URL the browser uses to reach the API
 CORS_ORIGINS=["https://app.example.com"]          # JSON array; restart the API after changing it
 ```
 
@@ -351,7 +351,7 @@ To restore onto a fresh volume: set the same `.env` (the same `DB_*`, any role p
 Before restoring an older backup, preserve a separate snapshot of the current database for reconciliation. A restore loses publication and delivery records created since the backup. Older versions ignore publication events, and a surviving Redis replay marker can suppress a repeat delivery for up to seven days. Compare the preserved audit records with GitHub's delivery history instead of relying on automatic replay.
 
 1. Back up the database (above) and note the current commit.
-2. For a source build, run `git pull`, then `docker compose up -d --build`. For published images, run `git fetch --tags`, check out the new release tag, update `CLEVIS_VERSION` in `.env` and repeat the two-file command in setup step 7. Both paths rebuild the UI with your `NEXT_PUBLIC_*` values.
+2. For a source build, run `git pull`, then `docker compose up -d --build`. For published images, run `git fetch --tags`, check out the new release tag, update `CLEVIS_VERSION` in `.env` and repeat the two-file command in setup step 7.
 3. Database migrations run automatically when the API container starts (`alembic upgrade head` in `apps/api/entrypoint.sh`, as the `DB_USER` credential). The worker only starts once the API reports healthy, but that ordering does not stop a worker that is already running while the API container is replaced and migrates. Stop it first with `docker compose stop worker` (before step 2), and start it again with `docker compose up -d worker` once the API reports healthy; watch the API logs (`docker compose logs -f api`) until `/healthz` is ok.
 4. Migrations only move forward. To roll back after a bad upgrade, restore the pre-upgrade backup together with the previous commit; do not run `alembic downgrade` against production data.
 5. Role grants are re-applied by the API on every start, so new tables need no manual step.

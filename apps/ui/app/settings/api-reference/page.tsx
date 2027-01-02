@@ -1,5 +1,6 @@
 "use client"
 
+import { apiBase } from "@/lib/public-config"
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
 import { PageHeader } from "@/components/page-header"
@@ -15,7 +16,7 @@ export default function ApiReferencePage() {
   const org = scope?.kind === "org" ? scope.login : "YOUR_ORG"
   const query = useQuery({ queryKey: ["api-reference"], queryFn: () => api.apiTokens.reference() })
   const routes = query.data ? apiReferenceRoutes(query.data) : []
-  const apiBase = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8080"
+  const base = apiBase()
 
   return (
     <>
@@ -27,7 +28,7 @@ export default function ApiReferencePage() {
         <p className="text-xs text-muted-foreground">
           Send the token as <code className="font-mono">Authorization: Bearer &lt;token&gt;</code>. A token only works for its own
           organization. The machine-readable schema is at{" "}
-          <a className="text-primary underline" href={`${apiBase}/api/v1/openapi.json`}>
+          <a className="text-primary underline" href={`${base}/api/v1/openapi.json`}>
             /api/v1/openapi.json
           </a>
           .{" "}
@@ -36,7 +37,7 @@ export default function ApiReferencePage() {
         {query.isError && <SectionError message={`Couldn't load the reference: ${query.error.message}`} onRetry={() => query.refetch()} />}
         {query.isLoading && <p className="text-xs text-muted-foreground">Loading…</p>}
         {routes.map((r) => {
-          const curl = curlExample(apiBase, r, org)
+          const curl = curlExample(base, r, org)
           return (
             <section key={`${r.method} ${r.path}`} className="card">
               <div className="px-4 py-3 border-b border-border flex flex-wrap items-center gap-2">

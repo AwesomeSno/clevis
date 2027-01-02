@@ -1,3 +1,4 @@
+import { apiBase, githubAppSlug, githubWebBase } from "@/lib/public-config"
 import "@/app/globals.css"
 import { headers } from "next/headers"
 import { Geist, JetBrains_Mono } from "next/font/google"
@@ -44,6 +45,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         jetbrainsMono.variable
       )}
       data-theme="dark"
+      data-api-base={apiBase()}
+      data-github-web-base={githubWebBase()}
+      data-github-app-slug={githubAppSlug()}
       suppressHydrationWarning
     >
       <head>

@@ -218,11 +218,11 @@ services:
     logging: *logging
     build:
       context: apps/ui
-      args:
-        # NEXT_PUBLIC_* vars must be available at build time
-        NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE}
-        NEXT_PUBLIC_GITHUB_APP_SLUG: ${NEXT_PUBLIC_GITHUB_APP_SLUG:-}
-        NEXT_PUBLIC_GITHUB_WEB_BASE: ${NEXT_PUBLIC_GITHUB_WEB_BASE:-https://github.com}
+    # Only these public values go to the UI. Never pass the whole .env to this container.
+    environment:
+      NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE:-http://localhost:8080}
+      NEXT_PUBLIC_GITHUB_APP_SLUG: ${NEXT_PUBLIC_GITHUB_APP_SLUG:-}
+      NEXT_PUBLIC_GITHUB_WEB_BASE: ${NEXT_PUBLIC_GITHUB_WEB_BASE:-https://github.com}
     mem_limit: 512m
     # Hardening (#1689): runs as an unprivileged user and needs no Linux capabilities, no setuid escalation, and
     # only a bounded number of processes/threads.
@@ -231,10 +231,6 @@ services:
     security_opt:
       - no-new-privileges:true
     pids_limit: 256
-    # Deliberately no `env_file: .env`: this container only serves the prebuilt bundle, and the
-    # NEXT_PUBLIC_* values it needs are baked in at build time (build args above). Passing the
-    # whole .env would hand it the DB credentials, JOB_SECRET_KEY, AUTH_SECRET, REDIS_PASSWORD
-    # and the GitHub App private key, none of which it uses.
     expose:
       - "3000"
     depends_on:

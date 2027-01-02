@@ -8,14 +8,6 @@ RUN bun install --frozen-lockfile
 
 COPY . .
 
-# NEXT_PUBLIC_* vars are baked at build time — must be passed as build args
-ARG NEXT_PUBLIC_API_BASE
-ARG NEXT_PUBLIC_GITHUB_APP_SLUG
-ARG NEXT_PUBLIC_GITHUB_WEB_BASE=https://github.com
-ENV NEXT_PUBLIC_API_BASE=$NEXT_PUBLIC_API_BASE
-ENV NEXT_PUBLIC_GITHUB_APP_SLUG=$NEXT_PUBLIC_GITHUB_APP_SLUG
-ENV NEXT_PUBLIC_GITHUB_WEB_BASE=$NEXT_PUBLIC_GITHUB_WEB_BASE
-
 # next/font fetches Google Fonts here; Google occasionally answers with something the loader cannot parse (a rerun passes), so retry.
 RUN bun run build || (sleep 10 && bun run build) || (sleep 30 && bun run build)
 
@@ -40,6 +32,14 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=builder /app/.next/standalone/app ./
 COPY --from=builder /app/.next/static         ./.next/static
 RUN mkdir -p .next/cache && chown node:node .next/cache
+
+# Keep build arguments as image defaults for existing builds. Container settings take precedence.
+ARG NEXT_PUBLIC_API_BASE
+ARG NEXT_PUBLIC_GITHUB_APP_SLUG
+ARG NEXT_PUBLIC_GITHUB_WEB_BASE=https://github.com
+ENV NEXT_PUBLIC_API_BASE=$NEXT_PUBLIC_API_BASE
+ENV NEXT_PUBLIC_GITHUB_APP_SLUG=$NEXT_PUBLIC_GITHUB_APP_SLUG
+ENV NEXT_PUBLIC_GITHUB_WEB_BASE=$NEXT_PUBLIC_GITHUB_WEB_BASE
 
 USER node
 EXPOSE 3000
