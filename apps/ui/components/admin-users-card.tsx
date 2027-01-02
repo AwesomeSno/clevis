@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SectionError } from "@/components/section-error"
 import { api } from "@/lib/api/client"
+import { invalidateAdminOrganizations } from "@/lib/query-invalidation"
 import { useAuth } from "@/lib/auth-context"
 import type { AdminUserOut } from "@/lib/api/types"
 
@@ -33,10 +34,11 @@ export function AdminUsersCard() {
   const { user: me, updateUser } = useAuth()
   const [password, setPassword] = useState("")
   const [search, setSearch] = useState("")
+  const [state, setState] = useState<"" | "unverified" | "disabled" | "admin">("")
   const [pending, setPending] = useState<{ user: AdminUserOut; action: Action } | null>(null)
   const query = useInfiniteQuery({
-    queryKey: ["admin-users", search],
-    queryFn: ({ pageParam }) => api.adminUsers.list(search.trim(), pageParam),
+    queryKey: ["admin-users", search, state],
+    queryFn: ({ pageParam }) => api.adminUsers.list(search.trim(), pageParam, state || undefined),
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (last: AdminUserOut[]) => (last.length === PAGE_SIZE ? last[last.length - 1].id : undefined),
     retry: false,
@@ -54,6 +56,9 @@ export function AdminUsersCard() {
     onSuccess: (_data, { action }) => {
       setPending(null)
       setPassword("")
+      if (action === "disable" || action === "enable" || action === "remove") {
+        void invalidateAdminOrganizations(queryClient)
+      }
       // Handing the role over ends this account's admin rights; the page must stop offering admin tools.
       if (action === "handOver") updateUser({ is_workspace_admin: false })
     },
@@ -70,8 +75,20 @@ export function AdminUsersCard() {
           unverified account can be deleted. Add a second workspace admin so the role is never held by one person.
         </p>
       </div>
-      <div className="px-4 pt-3">
+      <div className="px-4 pt-3 flex gap-2">
         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by email" aria-label="Search users by email" />
+        {/* Filtered server-side, so a state further down the list is not missed by paging. */}
+        <select
+          aria-label="Filter by account state"
+          value={state}
+          onChange={(e) => setState(e.currentTarget.value as typeof state)}
+          className="text-xs card text-muted-foreground px-2 py-1 focus:outline-none focus:ring-1 focus:ring-ring"
+        >
+          <option value="">All states</option>
+          <option value="unverified">Unverified</option>
+          <option value="disabled">Disabled</option>
+          <option value="admin">Admin</option>
+        </select>
       </div>
       {query.isError ? (
         <SectionError message={query.error.message} onRetry={() => query.refetch()} retrying={query.isFetching} />

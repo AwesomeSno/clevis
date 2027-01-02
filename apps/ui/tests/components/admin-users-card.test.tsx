@@ -33,8 +33,7 @@ const user = (id: number, over: Record<string, unknown> = {}) => ({
   is_workspace_admin: false, disabled: false, last_seen_at: "2026-12-02T00:00:00Z", two_factor: false, orgs: [], ...over,
 })
 
-function renderCard() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+function renderCard(qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })) {
   return render(
     <QueryClientProvider client={qc}>
       <AdminUsersCard />
@@ -59,7 +58,7 @@ describe("AdminUsersCard (#1510)", () => {
 
     expect(await screen.findByText("u2@x.com")).toBeInTheDocument()
     expect(screen.getByText(/Unverified · GitHub @octo/)).toBeInTheDocument()
-    expect(screen.getByText("Disabled")).toBeInTheDocument()
+    expect(screen.getByText("Disabled", { selector: "span" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Disable u1@x.com" })).toBeNull() // an admin cannot be disabled
     expect(screen.getByRole("button", { name: "Delete u2@x.com" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Delete u3@x.com" })).toBeNull() // verified: not deletable
@@ -95,15 +94,17 @@ describe("AdminUsersCard (#1510)", () => {
     renderCard()
 
     fireEvent.click(await screen.findByRole("button", { name: "Show more" }))
-    await waitFor(() => expect(listMock).toHaveBeenLastCalledWith("", 51))
+    await waitFor(() => expect(listMock).toHaveBeenLastCalledWith("", 51, undefined))
 
     fireEvent.change(screen.getByLabelText("Search users by email"), { target: { value: "u5" } })
-    await waitFor(() => expect(listMock).toHaveBeenLastCalledWith("u5", undefined))
+    await waitFor(() => expect(listMock).toHaveBeenLastCalledWith("u5", undefined, undefined))
   })
 
   it("signs a user out and enables a disabled one after confirming, and Cancel closes the confirmation", async () => {
     listMock.mockResolvedValue([user(2), user(3, { disabled: true })])
-    renderCard()
+    const qc = new QueryClient()
+    qc.setQueryData(["admin-organizations"], [])
+    renderCard(qc)
 
     fireEvent.click(await screen.findByRole("button", { name: "Sign out u2@x.com everywhere" }))
     expect(screen.getByRole("alertdialog")).toHaveTextContent("Sign u2@x.com out of every device?")
@@ -118,6 +119,7 @@ describe("AdminUsersCard (#1510)", () => {
     expect(screen.getByRole("alertdialog")).toHaveTextContent("Enable u3@x.com?")
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }))
     await waitFor(() => expect(enableMock).toHaveBeenCalledWith(3))
+    await waitFor(() => expect(qc.getQueryState(["admin-organizations"])?.isInvalidated).toBe(true))
   })
 
   it("says so when no account matches, and offers a retry when the list fails", async () => {
@@ -178,6 +180,20 @@ describe("AdminUsersCard (#1510)", () => {
     expect(screen.queryByRole("button", { name: "Remove u1@x.com as workspace admin" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Remove u3@x.com as workspace admin" })).not.toBeInTheDocument()
   })
+})
+
+it("filters by account state server-side and keeps paging", async () => {
+  listMock.mockImplementation(async (_q: string, beforeId?: number) =>
+    beforeId === undefined ? Array.from({ length: 50 }, (_, i) => user(100 - i)) : [user(5)],
+  )
+  renderCard()
+  await screen.findByText("u100@x.com")
+
+  fireEvent.change(screen.getByLabelText("Filter by account state"), { target: { value: "unverified" } })
+  await waitFor(() => expect(listMock).toHaveBeenLastCalledWith("", undefined, "unverified"))
+
+  fireEvent.click(await screen.findByRole("button", { name: "Show more" }))
+  await waitFor(() => expect(listMock).toHaveBeenLastCalledWith("", 51, "unverified"))
 })
 
 it("shows each account's organizations, roles and two-factor state", async () => {

@@ -66,6 +66,7 @@ import type {
   InvitationCreateResponse,
   InvitationOut,
   InvitationPreview,
+  AdminOrganization,
   DiagnosticCheck,
   JobOut,
   PausedSync,
@@ -1198,10 +1199,14 @@ export const api = {
   instanceStatus: {
     get: () => get<InstanceStatus>("/internal/status"),
   },
+  adminOrganizations: {
+    list: () => get<AdminOrganization[]>("/admin/organizations"),
+  },
   adminUsers: {
-    list: (q: string, beforeId?: number) =>
+    // `state` narrows to one account state server-side; paging and the email search combine with it.
+    list: (q: string, beforeId?: number, state?: "unverified" | "disabled" | "admin") =>
       get<AdminUserOut[]>(
-        `/auth/admin/users?limit=50${q ? `&q=${encodeURIComponent(q)}` : ""}${beforeId !== undefined ? `&before_id=${beforeId}` : ""}`,
+        `/auth/admin/users?limit=50${q ? `&q=${encodeURIComponent(q)}` : ""}${beforeId !== undefined ? `&before_id=${beforeId}` : ""}${state ? `&state=${state}` : ""}`,
       ),
     revokeSessions: (id: number) => post<{ ok: boolean }>(`/auth/admin/users/${id}/revoke-sessions`, {}),
     disable: (id: number) => post<{ ok: boolean }>(`/auth/admin/users/${id}/disable`, {}),

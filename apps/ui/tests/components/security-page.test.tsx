@@ -182,6 +182,37 @@ describe("SecurityPage", () => {
     expect(analyticsHistoryMock).toHaveBeenCalledWith("acme");
   });
 
+  it("scans the org it looked up when the name has a trailing space (#2165)", async () => {
+    localStorage.setItem("active_scope", JSON.stringify({ kind: "org", login: "acme" }));
+    analyticsOverviewMock.mockResolvedValue({ owner: "acme", score: 90, total_checks: 0, failed_checks: 0, repo_count: 0, checks: [] });
+    securityMatrixMock.mockResolvedValue({
+      owner: "acme",
+      repos: [{
+        repo: "acme-repo", branch_protection: true, secret_scanning: true, dependabot_enabled: true,
+        dependabot_critical_count: 0, dependabot_high_count: 0, code_scanning: true, force_push_allowed: false,
+        score: 100, unknown_dimensions: [], alerts_source: "github",
+      }],
+      summary: { fully_compliant_count: 1, critical_risk_count: 0, secret_hits_count: 0, vuln_by_severity: { critical: 0, high: 0, medium: 0, low: 0 } },
+    });
+    renderPage();
+    const box = screen.getByLabelText("Organization");
+    fireEvent.change(box, { target: { value: "acme " } });
+    await waitFor(() => expect(installationsListForOrgMock).toHaveBeenCalledWith("acme"));
+
+    const scanButton = screen.getByRole("button", { name: /run scan/i });
+    await waitFor(() => expect(scanButton).not.toBeDisabled());
+    fireEvent.click(scanButton);
+
+    await waitFor(() => expect(analyticsOverviewMock).toHaveBeenCalled());
+    expect(analyticsOverviewMock.mock.calls[0][0]).toBe("acme");
+    await waitFor(() => expect(securityMatrixMock).toHaveBeenCalled());
+    expect(securityMatrixMock.mock.calls[0][0]).toBe("acme");
+    // The matrix came back for the same (trimmed) owner, so its first repo is applied and its alerts load.
+    await waitFor(() => expect(secretScanningMock).toHaveBeenCalledWith("acme", "acme-repo", ""));
+    // The results belong to the same name, so the page keeps them instead of treating them as stale.
+    expect(await screen.findByText("90")).toBeInTheDocument();
+  });
+
   it("shows the changed-since-last-scan panel for the active org scope", async () => {
     localStorage.setItem("active_scope", JSON.stringify({ kind: "org", login: "acme" }));
     renderPage();
@@ -822,6 +853,40 @@ describe("SecurityPage", () => {
 
     await waitFor(() => expect(analyticsHistoryMock).toHaveBeenCalledWith("acme", "90d"));
     expect(await screen.findByText(/Score trend \(90 days, last scan of each day\)/)).toBeInTheDocument();
+  });
+
+  it("shows the trend error with Retry when the range request fails (#2293)", async () => {
+    const history = [
+      { id: 2, owner: "acme", score: 90, total_checks: 3, failed_checks: 0, created_at: "2026-07-17T00:00:00Z" },
+      { id: 1, owner: "acme", score: 70, total_checks: 3, failed_checks: 1, created_at: "2026-07-10T00:00:00Z" },
+    ];
+    analyticsHistoryMock.mockResolvedValueOnce(history);
+    analyticsHistoryMock.mockRejectedValueOnce(new Error("gateway timeout"));
+    analyticsOverviewMock.mockResolvedValue({ owner: "acme", score: 90, total_checks: 0, failed_checks: 0, repo_count: 0, checks: [] });
+
+    renderPage();
+    fireEvent.change(screen.getByPlaceholderText("e.g. octocat"), { target: { value: "acme" } });
+    const scanButton = screen.getByRole("button", { name: /run scan/i });
+    await waitFor(() => expect(scanButton).not.toBeDisabled());
+    fireEvent.click(scanButton);
+
+    fireEvent.change(await screen.findByLabelText("Score trend range"), { target: { value: "90d" } });
+    await waitFor(() => expect(analyticsHistoryMock).toHaveBeenCalledWith("acme", "90d"));
+
+    expect(await screen.findByText(/Couldn't load the score trend: gateway timeout/)).toBeInTheDocument();
+    expect(screen.queryByText(/Not enough scans in this range/)).not.toBeInTheDocument();
+
+    analyticsHistoryMock.mockResolvedValueOnce(history);
+    // The page has more than one retry affordance; the trend's is the last one rendered.
+    fireEvent.click(screen.getAllByRole("button", { name: "Retry" }).at(-1)!);
+    await waitFor(() => expect(analyticsHistoryMock).toHaveBeenCalledTimes(3));
+    expect(await screen.findByText(/Score trend \(90 days/)).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't load the score trend/)).not.toBeInTheDocument();
+    // The heading renders before the error/chart branch, so it alone would also pass if Retry dropped the
+    // returned points: the chart's point button and the absence of the empty-state text show the two
+    // history points reached it.
+    expect(await screen.findByRole("button", { name: "trend-point" })).toBeInTheDocument();
+    expect(screen.queryByText(/Not enough scans in this range/)).not.toBeInTheDocument();
   });
 
   it("opens a stored scan from the history list and from a score-trend point, keeping it in the URL", async () => {
